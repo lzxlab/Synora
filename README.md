@@ -10,24 +10,6 @@ prevalence changes with depth.
 
 ![Synora boundary detection and spatial analysis](Synora_Figure.png)
 
-## Choosing a version
-
-Use stable 1.3.0 for the single-panel workflow. Choose experimental 1.4.0
-to evaluate Core and Extended panels with separate post-derivation QC.
-Both versions use the same boundary detection and signed distances.
-
-| Behavior | 1.3.0 (stable) | 1.4.0 (experimental) |
-| --- | --- | --- |
-| Feature selection | One broad panel | Core by default, Extended adds families |
-| Inner and outer boundary summaries | Included when available | Pooled by default in both panels |
-| Rarefied richness | On for eligible diversity estimates | Off unless requested or a depth is supplied |
-| Skewness and excess kurtosis | Included | Independent opt-ins in either panel |
-| Mean and mean absolute distance, boundary-to-nest ratio | Included | Extended |
-| Boundary score versus distance correlation | On by default | Off in Core, on in Extended |
-| Noise and MissingAnnotation in flat output | Retained by default | Omitted by default, including pairs involving either region |
-| Support checks | `MIN_RELIABLE_N = 20` at derivation, noise and missing fraction limits of 0.05 at export | No default study thresholds. Use `ApplySpatialQC()` after derivation |
-| Feature dictionary | Includes formulas and suggested transformations | Adds biological interpretations |
-
 ## Installation
 
 Use R 4.0 or later. From the repository root, run `remotes::install_local(".")`
