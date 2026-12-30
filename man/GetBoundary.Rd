@@ -8,9 +8,10 @@ GetBoundary(
   INPUT,
   X_POSITION,
   Y_POSITION,
-  ANNO_COLUMN,
+  INPUT_COLUMN = NULL,
   CELL_ID_COLUMN,
   CELL_ID_PREFIX,
+  SAMPLE_COLUMN = NULL,
   ANNO_RANGE = c(0, 1),
   ANNO_MIDPOINT = 0.5,
   NEIGHBOR_METHOD = c("radius", "knn", "hybrid"),
@@ -20,123 +21,238 @@ GetBoundary(
   NEST_MIN_SIZE = 5,
   NEST_SPECIFICITY = 0.25,
   BOUNDARY_SPECIFICITY = 0.05,
-  VERBOSE = FALSE
+  STRATIFY_BOUNDARY = TRUE,
+  VERBOSE = FALSE,
+  ANNO_COLUMN = NULL,
+  CHUNK = FALSE,
+  INPUT_FILE = "CellFile",
+  OUTPUT_FILE = NULL,
+  OUT_DIR = NULL,
+  NAME_FUN = NULL,
+  FORMAT = "rds",
+  INPUT_FORMAT = NULL,
+  SAMPLE_ID_COLUMN = NULL,
+  CHUNK_ID = NULL,
+  N_CHUNKS = NULL,
+  N_JOBS = NULL,
+  PLAN = FALSE,
+  OVERWRITE = FALSE,
+  DISPATCH = c("sequential", "jobs")
 )
 }
 \arguments{
-\item{INPUT}{Input data frame containing cell coordinates and annotations, where each row represents a cell in one single image.}
+\item{INPUT}{A data frame or a named/unnamed list of data frames.}
 
 \item{X_POSITION}{Name of X coordinate column.}
 
 \item{Y_POSITION}{Name of Y coordinate column.}
 
-\item{ANNO_COLUMN}{Name of annotation column, where 1 indicates cells which constitute nest (i.e. tumor cells if tumor nests are to be identified) and 0 indicates other cells. Can be binary or continuous.}
+\item{INPUT_COLUMN}{Name of numeric input column. 1 = cell of interest (e.g.
+tumor), 0 = other. May be binary or continuous.}
 
-\item{CELL_ID_COLUMN}{(optional) Cell ID column. If not provided, row indices will be used as cell IDs. Default NULL.}
+\item{CELL_ID_COLUMN}{(optional) Cell ID column name. Row indices used if
+omitted. Default NULL.}
 
-\item{CELL_ID_PREFIX}{(optional) Cell ID prefix used for creating cell IDs. Default NULL.}
+\item{CELL_ID_PREFIX}{(optional) Prefix for auto-generated cell IDs.
+Default NULL.}
 
-\item{ANNO_RANGE}{Annotation range. Default between 0 and 1.}
+\item{SAMPLE_COLUMN}{(optional) Column name identifying samples within a
+single data frame. When provided, the data frame is split by this column
+and each sample is processed independently. Default NULL.}
 
-\item{ANNO_MIDPOINT}{Annotation midpoint. Default 0.5.}
+\item{ANNO_RANGE}{Annotation range. Default \code{c(0, 1)}. Use
+\code{"auto"} to derive from data.}
 
-\item{NEIGHBOR_METHOD}{Neighborhood detection method: "radius" (fixed radius), "knn" (k-nearest neighbors), or "hybrid" (kNN within radius). Default "radius".}
+\item{ANNO_MIDPOINT}{Annotation midpoint. Numeric or \code{"auto"} (Otsu
+thresholding). Default \code{0.5}.}
 
-\item{RADIUS}{Neighborhood radius (required for "radius" and "hybrid" methods).}
+\item{NEIGHBOR_METHOD}{Neighborhood method: \code{"radius"},
+\code{"knn"}, or \code{"hybrid"}. Default \code{"radius"}.
+The resolved radius recorded in output provenance is \code{RADIUS} for
+\code{"radius"} and \code{"hybrid"}; for \code{"knn"}, it is the
+75th percentile of each cell's \code{KNN_K}-th-neighbour distance.}
 
-\item{KNN_K}{Number of nearest neighbors (required for "knn" and "hybrid" methods).}
+\item{RADIUS}{Neighborhood radius (required for \code{"radius"} /
+\code{"hybrid"}).}
 
-\item{DENOISE}{Whether to perform noise removal (TRUE) or keep all cells (FALSE). Default TRUE.}
+\item{KNN_K}{Number of nearest neighbors (required for \code{"knn"} /
+\code{"hybrid"}).}
 
-\item{NEST_MIN_SIZE}{Minimum nest size. Default 5.}
+\item{DENOISE}{Logical; iterative DBSCAN noise removal. Default \code{TRUE}.}
 
-\item{NEST_SPECIFICITY}{Nest specificity. Default 0.25, recommended between 0.1 and 0.4.}
+\item{NEST_MIN_SIZE}{Minimum cluster size for denoising. Default \code{5}.}
 
-\item{BOUNDARY_SPECIFICITY}{Boundary specificity. Default 0.05, recommended between 0.01 and 0.1.}
+\item{NEST_SPECIFICITY}{Nest membership threshold (0-1). Default \code{0.25}.}
+
+\item{BOUNDARY_SPECIFICITY}{Boundary score threshold (0-1). Default
+\code{0.05}.}
+
+\item{STRATIFY_BOUNDARY}{Logical; populate \code{SynoraBoundaryAnnotation}
+with \code{Boundary_Inner} (nest-facing) and \code{Boundary_Outer}
+(outside-facing). \code{SynoraAnnotation} remains the fixed coarse
+vocabulary \code{Boundary}, \code{Nest}, \code{Outside}, \code{Noise}.
+Default \code{TRUE}.}
+
+\item{VERBOSE}{Logical; print progress messages. Default \code{FALSE}.}
+
+\item{ANNO_COLUMN}{Deprecated alias for \code{INPUT_COLUMN}.}
+
+\item{CHUNK}{Logical; when \code{TRUE}, \code{INPUT} is a per-slide file
+manifest and the module runs in chunk mode: each row is read, processed
+and written to a per-slide file, with contiguous \code{N_JOBS}/
+\code{CHUNK_ID} chunking, \code{PLAN = TRUE} to inspect the job
+assignment first, and \code{DISPATCH = "jobs"} to run every chunk in a
+background R process and wait for all of them. Default \code{FALSE}
+(in-memory mode).}
+
+\item{INPUT_FILE}{Manifest column with the per-slide input file path
+(chunk mode only). Default \code{"CellFile"}.}
+
+\item{OUTPUT_FILE}{Optional manifest column with the output file path
+(chunk mode only); provide either this or \code{OUT_DIR}.}
+
+\item{OUT_DIR}{Optional directory for generated output files
+\code{boundary_<sample_id>.<ext>} (chunk mode only).}
+
+\item{NAME_FUN}{Optional function of the sample id returning the output
+base file name (chunk mode only).}
+
+\item{FORMAT}{Output format: \code{"rds"} (default), \code{"qs"},
+\code{"qs2"}, or a custom \code{list(read=, write=, ext=)} (chunk mode
+only).}
+
+\item{INPUT_FORMAT}{Input format; defaults to \code{FORMAT} (chunk mode
+only).}
+
+\item{SAMPLE_ID_COLUMN}{Manifest column used as slide id for generated
+file names (chunk mode only).}
+
+\item{CHUNK_ID}{Optional positive integer selecting one contiguous chunk
+(1-based).}
+
+\item{N_CHUNKS}{Optional positive integer; total number of chunks
+(equivalent to \code{N_JOBS}).}
+
+\item{N_JOBS}{Optional positive integer; the number of parallel jobs the
+manifest is split into (contiguous chunks).}
+
+\item{PLAN}{Logical; when \code{TRUE}, return the manifest with a
+\code{Job_ID} column and print the job plan without running anything
+(chunk mode only).}
+
+\item{OVERWRITE}{Logical; recompute rows even when outputs exist (chunk
+mode only). Default \code{FALSE}.}
+
+\item{DISPATCH}{Execution mode: \code{"sequential"} (default) or
+\code{"jobs"} (one background R process per chunk, waits for all of
+them; requires \code{N_JOBS}) (chunk mode only).}
 }
 \value{
-A data frame with the following columns:
 \describe{
-\item{CELL_ID}{Cell ID column.}
-\item{X_POSITION}{X coordinate column.}
-\item{Y_POSITION}{Y coordinate column.}
-\item{ANNO_COLUMN}{Original cell annotation column.}
-\item{Nb_Count}{Number of neighbors considered.}
-\item{BoundaryScore}{Boundary Score}
-\item{SynoraAnnotation}{Synora annotation column containing 'Boundary', 'Nest', 'Outside' and 'Noise'}
+\item{List input}{A named list of data frames, one per input element.}
+\item{Data frame + \code{SAMPLE_COLUMN}}{A single data frame with all
+samples reassembled, retaining the \code{SAMPLE_COLUMN}.}
+\item{Data frame (no \code{SAMPLE_COLUMN})}{A single data frame.}
 }
+Each output data frame contains all original columns plus:
+\describe{
+\item{Nb_Count}{Number of neighbors.}
+\item{Anno_Midpoint}{Threshold used for Nest/Outside separation.}
+\item{Mixedness}{Local heterogeneity score.}
+\item{Orientedness}{Synora directional asymmetry metric.}
+\item{BoundaryScore}{Mixedness x Orientedness.}
+\item{SynoraAnnotation}{Fixed factor annotation: \code{Boundary},
+\code{Nest}, \code{Outside}, or \code{Noise}. Cells with missing
+\code{INPUT_COLUMN} values receive \code{NA}.}
+\item{SynoraBoundaryAnnotation}{Boundary-only stratification column.
+Contains \code{Boundary_Inner} or \code{Boundary_Outer} when
+\code{STRATIFY_BOUNDARY = TRUE}; non-boundary cells are \code{NA}.}
+}
+Output data frames carry a \code{SynoraParameters} attribute recording the
+fixed compartment vocabulary, input label column, and resolved
+stratification settings. The resolved neighbourhood radius is also retained
+for downstream calculations that use the same spatial scale.
 }
 \description{
-Detect Boundary Cells
+Detect and annotate boundary cells in spatial omics data.
+In Synora, these boundary labels are the cell-level proxy used to represent
+a broader tissue architecture interface in downstream analyses. Supports
+three input modes:
+\enumerate{
+\item A \strong{list of data frames} — processed per element, returns a
+named list of data frames.
+\item A \strong{single data frame with \code{SAMPLE_COLUMN}} — split by
+sample, processed independently, returns one reassembled data frame.
+\item A \strong{single data frame without \code{SAMPLE_COLUMN}} — treated
+as one sample, returns one data frame.
+}
 }
 \examples{
-library(tidyverse)
-library(patchwork)
 library(Synora)
+data("DummyData")
 
-# Generate Dummy Data
-set.seed(123)
-DummyData <- tidyr::expand_grid(X = seq(-1, 1, length.out = 65),
-                                Y = seq(-1, 1, length.out = 65)) \%>\%
-  dplyr::mutate(R = 0.8,
-                Sinusoid = 0.4,
-                theta = 2 * atan(Y / (X + sqrt(X ^ 2 + Y ^ 2))),
-                theta = ifelse(is.na(theta), pi, theta),
-                CT = (X / R - Sinusoid * cos(theta) * sin(12 * theta)) ^ 2 +
-                  (Y / R - Sinusoid * sin(theta) * sin(12 * theta)) ^ 2 < 1) \%>\%
-  dplyr::mutate(CT = ifelse(CT & (as.logical(runif(n = nrow(.)) \%/\% 0.75)), !CT, CT) \%>\%
-                  as.numeric()) \%>\%
-  dplyr::mutate(X = 250 * X + rnorm(n = nrow(.)),
-                Y = 250 * Y + rnorm(n = nrow(.))) \%>\%
-  dplyr::mutate(X = X \%>\% pmax(-250) \%>\% pmin(250),
-                Y = Y \%>\% pmax(-250) \%>\% pmin(250)) \%>\%
-  dplyr::mutate(Cell_ID = paste0('Cell_', sprintf('\%05.f', dplyr::row_number())))
-set.seed(NULL)
-
-# Run GetBoundary
-BoundaryResult <- Synora::GetBoundary(
-  INPUT = DummyData,
-  X_POSITION = 'X',
-  Y_POSITION = 'Y',
-  ANNO_COLUMN = 'CT',
-  CELL_ID_COLUMN = 'Cell_ID',
-  RADIUS = 20,
-  NEST_SPECIFICITY = 0.25,
+# --- Single data frame (no SAMPLE_COLUMN) ----------------
+result_single <- GetBoundary(
+  INPUT                = DummyData[[1]],
+  CELL_ID_COLUMN       = "Cell_ID",
+  X_POSITION           = "X",
+  Y_POSITION           = "Y",
+  INPUT_COLUMN         = "CT",
+  RADIUS               = 20,
+  NEST_SPECIFICITY     = 0.25,
   BOUNDARY_SPECIFICITY = 0.05
 )
+head(result_single[, c("Cell_ID", "SynoraAnnotation", "BoundaryScore")])
 
-# Visualization
-p <- patchwork::wrap_plots(
-  DummyData \%>\%
-    ggplot(aes(X, Y, color = as.factor(CT))) +
-    geom_point(size = 1) +
-    scale_color_manual(name = 'Cell Type',
-                       values = c(`0` = '#e9c46a', `1` = '#046C9A'),
-                       labels = c('Non-tumor cell', 'Tumor cell')) +
-    labs(title = 'Cell Type') +
-    theme_void() +
-    coord_equal(),
-  BoundaryResult \%>\%
-    dplyr::mutate(BoundaryScore = pmin(BoundaryScore, 0.5)) \%>\%
-    ggplot(aes(X, Y, color = BoundaryScore)) +
-    geom_point(size = 1) +
-    scale_color_gradient2(low = '#046C9A',
-                          mid = '#FFFFFF',
-                          high = '#CB2314',
-                          midpoint = 0.25,
-                          limits = c(0, 0.5),
-                          name = "Boundary Score") +
-    labs(title = "Boundary Score") +
-    theme_void() +
-    coord_equal(),
-  BoundaryResult \%>\%
-    ggplot(aes(X, Y, color = factor(SynoraAnnotation))) +
-    geom_point(size = 1) +
-    scale_color_manual(values = c(Boundary = '#4DAF4AFF', Nest = '#377EB8FF', Outside = '#984EA3FF'),
-                       name = "Synora Annotation") +
-    labs(title = "Synora Annotation") +
-    theme_void() +
-    coord_equal()) +
-  patchwork::plot_layout(guides = "collect")
-print(p)
+# --- List of data frames (batch mode) --------------------
+result_list <- GetBoundary(
+  INPUT                = DummyData,          # named list
+  CELL_ID_COLUMN       = "Cell_ID",
+  X_POSITION           = "X",
+  Y_POSITION           = "Y",
+  INPUT_COLUMN         = "CT",
+  RADIUS               = 20,
+  NEST_SPECIFICITY     = 0.25,
+  BOUNDARY_SPECIFICITY = 0.05
+)
+# result_list is a named list; access individual samples:
+table(result_list[["Sample1"]]$SynoraAnnotation)
+
+# --- Single data frame WITH SAMPLE_COLUMN ----------------
+combined_df <- do.call(rbind, lapply(
+  names(DummyData),
+  function(nm) { d <- DummyData[[nm]]; d$Sample <- nm; d }
+))
+result_combined <- GetBoundary(
+  INPUT                = combined_df,
+  SAMPLE_COLUMN        = "Sample",
+  CELL_ID_COLUMN       = "Cell_ID",
+  X_POSITION           = "X",
+  Y_POSITION           = "Y",
+  INPUT_COLUMN         = "CT",
+  RADIUS               = 20,
+  NEST_SPECIFICITY     = 0.25,
+  BOUNDARY_SPECIFICITY = 0.05
+)
+# Returns one reassembled data frame retaining the Sample column
+table(result_combined$Sample, result_combined$SynoraAnnotation)
+
+# --- KNN neighborhood + Otsu midpoint (continuous anno) --
+result_knn <- GetBoundary(
+  INPUT                = DummyData[[1]],
+  CELL_ID_COLUMN       = "Cell_ID",
+  X_POSITION           = "X",
+  Y_POSITION           = "Y",
+  INPUT_COLUMN         = "CT",
+  NEIGHBOR_METHOD      = "knn",
+  KNN_K                = 10,
+  ANNO_RANGE           = "auto",
+  ANNO_MIDPOINT        = "auto",   # Otsu thresholding
+  NEST_SPECIFICITY     = 0.25,
+  BOUNDARY_SPECIFICITY = 0.05,
+  STRATIFY_BOUNDARY    = TRUE,
+  VERBOSE              = TRUE
+)
+table(result_knn$SynoraAnnotation)
+
 }
